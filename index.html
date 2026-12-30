@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What beats it?</title>
+<style>
+body{margin:0;background:#dff1ea;color:#16324a;font:18px/1.5 system-ui,sans-serif;text-align:center}
+main{max-width:420px;margin:auto;padding:20px}
+#card{background:#fff;border:4px solid #16324a;border-radius:20px;box-shadow:6px 6px 0 #ff5d73;padding:10px}
+#pic{font-size:6rem;line-height:1.3}
+#name{font-size:1.5rem;font-weight:800;overflow-wrap:anywhere}
+input,button{font:inherit;border:3px solid #16324a;border-radius:14px;padding:10px 14px;margin:5px;color:#16324a}
+input{width:80%;background:#fff}
+button{background:#ffc43d;font-weight:800;cursor:pointer}
+button:disabled{opacity:.5}
+#msg{min-height:3em;overflow-wrap:anywhere}
+.pop{animation:pop .4s}@keyframes pop{from{transform:scale(.7)}}
+.shake{animation:shake .4s}@keyframes shake{25%{transform:translateX(-10px)}75%{transform:translateX(10px)}}
+</style>
+</head>
+<body>
+<main>
+<h1>What beats it?</h1>
+<p>🎯 2027 challenge: reach a 27 streak</p>
+<div id="card"><div id="pic"></div><div id="name"></div></div>
+<form id="f"><input id="in" maxlength="40" placeholder="Type what beats it" autocomplete="off" aria-label="What beats it?"><button id="go">Beat it</button></form>
+<p id="msg" role="status"></p>
+<p id="score"></p>
+<button id="hint">💡 Hint</button><button id="skip">Skip</button><button id="share">📤 Share</button>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let cur="rock",pic="🪨",used=["rock"],chain=["🪨"],streak=0,best=0,hints=3,busy=false;
+try{best=+localStorage.getItem("best")||0}catch(e){}
+function draw(){
+  $("pic").textContent=pic;$("name").textContent=cur;
+  const rank=streak>=20?"👑 GOAT":streak>=10?"⚡ Legend":streak>=5?"😎 On fire":"🌱 Rookie";
+  $("score").textContent=rank+" · 🔥 "+streak+" · best "+best;
+  $("hint").textContent="💡 Hint ("+hints+")";
+  $("go").disabled=$("skip").disabled=busy;$("hint").disabled=busy||!hints;
+}
+const msg=t=>$("msg").textContent=t;
+const anim=c=>{const e=$("card");e.classList.remove("pop","shake");void e.offsetWidth;e.classList.add(c)};
+async function ask(body){
+  const r=await fetch("/api/judge",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.error||"Server error "+r.status);
+  return d;
+}
+async function run(task){
+  busy=true;draw();msg("⚡ Thinking…");
+  try{await task()}catch(e){msg(e.message)}
+  busy=false;draw();
+}
+$("f").onsubmit=e=>{
+  e.preventDefault();
+  const word=$("in").value.trim().toLowerCase();
+  if(!word||busy)return;
+  if(used.includes(word))return msg("Already used. Try something new.");
+  run(async()=>{
+    const r=await ask({cur,word});
+    if(r.win===true){
+      cur=word;pic=r.emoji||"❓";used.push(word);chain.push(pic);streak++;$("in").value="";
+      if(streak>best){best=streak;try{localStorage.setItem("best",best)}catch(e){}}
+      if(streak%5===0&&hints<3)hints++;
+      anim("pop");msg((streak===27?"🎆 CHALLENGE COMPLETE! ":"✅ ")+r.why);
+    }else{streak=0;anim("shake");msg("❌ "+r.why+" Streak reset. Try again!")}
+  });
+};
+$("hint").onclick=()=>run(async()=>{const r=await ask({cur,hint:true});hints--;msg("💡 "+r.why)});
+$("skip").onclick=()=>{
+  [cur,pic]=[["water","💧"],["fire","🔥"],["cat","🐈"],["rain","🌧️"],["rock","🪨"]].filter(x=>x[0]!==cur)[Math.random()*4|0];
+  used=[cur];chain=[pic];streak=0;msg("Skipped.");draw();
+};
+$("share").onclick=async()=>{
+  const t="🎁 My What Beats It Wrapped 2026\n🔥 Best streak: "+best+"\n🔗 "+chain.slice(-6).join(" → ")+"\n"+location.href;
+  try{await navigator.clipboard.writeText(t);msg("Copied! Send it to your friend.")}catch(e){msg(t)}
+};
+draw();
+</script>
+</body>
+</html>
